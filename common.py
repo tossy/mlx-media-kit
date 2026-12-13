@@ -2,12 +2,13 @@
 """
 Shared helpers for the download/transcription pipeline.
 
-Used by pipeline.py, mlx_whisper_cli.py, main.py and downloader.py so that
-media extensions, timestamp formatting and output writing live in one place.
+Used by pipeline.py, stt.py and downloader.py so that media extensions,
+timestamp formatting and output writing live in one place.
 """
 
 import json
 import os
+import re
 
 # Supported media extensions
 MEDIA_EXTENSIONS = {
@@ -33,6 +34,63 @@ def format_timestamp(seconds: float, sep: str = ".") -> str:
     minutes, rem = divmod(rem, 60_000)
     secs, millis = divmod(rem, 1000)
     return f"{hours:02}:{minutes:02}:{secs:02}{sep}{millis:03}"
+
+
+# A sentence ends at CJK or ASCII terminal punctuation. An ASCII period only
+# counts before whitespace, so "3.5" stays whole.
+_SENTENCE_END = re.compile(r"(?<=[。！？!?])\s*|(?<=\.)\s+")
+
+
+def _alnum_len(text: str) -> int:
+    """Count letters and digits: the characters word timings always cover."""
+    return sum(ch.isalnum() for ch in text)
+
+
+def split_into_sentences(segments: list) -> list:
+    """
+    Cut segments into one cue per sentence, using their word timestamps.
+
+    Some models return one segment per ~35 s of audio, which is too long for
+    a subtitle cue. The text is kept as written: the words only supply the
+    times, because they can lack punctuation (Japanese and Chinese are timed
+    character by character). A segment is passed through unchanged when it has
+    no "words" or when the words do not add up to its text.
+    """
+    cues = []
+    for segment in segments:
+        cues.extend(_split_segment(segment) or [segment])
+    return cues
+
+
+def _split_segment(segment: dict) -> list:
+    """Return per-sentence cues for one segment, or None if it cannot be split."""
+    words = segment.get("words")
+    sentences = [s for s in _SENTENCE_END.split(segment["text"].strip()) if s]
+    if not words or len(sentences) < 2:
+        return None
+    if sum(_alnum_len(w["word"]) for w in words) != _alnum_len(segment["text"]):
+        return None
+
+    cues = []
+    position = 0
+    for sentence in sentences:
+        needed = _alnum_len(sentence)
+        if needed == 0:  # stray punctuation: keep it with the previous cue
+            if cues:
+                cues[-1]["text"] += sentence
+            continue
+        first = position
+        while needed > 0:
+            needed -= _alnum_len(words[position]["word"])
+            position += 1
+        if needed < 0:  # a word straddles two sentences
+            return None
+        cues.append({
+            "start": words[first]["start"],
+            "end": words[position - 1]["end"],
+            "text": sentence,
+        })
+    return cues
 
 
 def save_output(result: dict, output_path: str, format_type: str) -> None:

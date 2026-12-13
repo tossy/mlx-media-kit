@@ -5,6 +5,7 @@ description = "MLX-based media toolkit for Apple Silicon: yt-dlp download, speec
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "mlx-audio>=0.6.10",
     "mlx-whisper>=0.4.2",
     # 2025.11.12+ is needed for the "remote_components" option used in downloader.py.
     "yt-dlp[default]>=2026.12.12",

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from common import find_media_files, format_timestamp, save_output
+from common import find_media_files, format_timestamp, save_output, split_into_sentences
 
 RESULT = {
     "text": "hello world",
@@ -85,3 +85,44 @@ def test_save_output_failure_keeps_previous_transcript(tmp_path):
     with pytest.raises(KeyError):
         save_output({"text": "x"}, str(out), "srt")
     assert out.read_text() == "previous"
+
+
+def _words(*items):
+    return [{"word": w, "start": s, "end": e} for w, s, e in items]
+
+
+def test_split_into_sentences_uses_word_times():
+    segment = {
+        "start": 0.0, "end": 35.0, "text": "Hello there. It costs 3.5 dollars! Ok?",
+        "words": _words(("Hello", 0.0, 0.3), ("there.", 0.3, 0.6), ("It", 1.0, 1.1),
+                        ("costs", 1.1, 1.4), ("3.5", 1.4, 1.8), ("dollars!", 1.8, 2.2),
+                        ("Ok?", 3.0, 3.3)),
+    }
+    assert split_into_sentences([segment]) == [
+        {"start": 0.0, "end": 0.6, "text": "Hello there."},
+        {"start": 1.0, "end": 2.2, "text": "It costs 3.5 dollars!"},
+        {"start": 3.0, "end": 3.3, "text": "Ok?"},
+    ]
+
+
+def test_split_into_sentences_keeps_punctuation_missing_from_words():
+    # Japanese is timed character by character, without the punctuation.
+    segment = {
+        "start": 0.0, "end": 35.0, "text": "はい。そうですか?",
+        "words": _words(("は", 0.1, 0.2), ("い", 0.2, 0.4), ("そう", 0.9, 1.2),
+                        ("です", 1.2, 1.5), ("か", 1.5, 1.7)),
+    }
+    assert split_into_sentences([segment]) == [
+        {"start": 0.1, "end": 0.4, "text": "はい。"},
+        {"start": 0.9, "end": 1.7, "text": "そうですか?"},
+    ]
+
+
+def test_split_into_sentences_passes_through_what_it_cannot_split():
+    no_words = {"start": 0.0, "end": 2.0, "text": "One. Two."}
+    mismatch = {"start": 2.0, "end": 4.0, "text": "One. Two.",
+                "words": _words(("One.", 2.0, 2.5))}
+    straddle = {"start": 4.0, "end": 6.0, "text": "One. Two.",
+                "words": _words(("OneTwo", 4.0, 5.0))}
+    segments = [no_words, mismatch, straddle]
+    assert split_into_sentences(segments) == segments

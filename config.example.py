@@ -54,6 +54,14 @@ AUDIO_ONLY = True
 # Transcription Settings
 # =============================================================================
 
+# MLX speech-to-text model (Hugging Face repo or local path)
+# Default: Cohere Transcribe 2, 8-bit (2.6 GB, 14 languages incl. ja / en)
+# Other options:
+#   "mlx-community/cohere-transcribe-2.0-bf16"       full precision, 4.3 GB
+#   "mlx-community/cohere-transcribe-2.0-nano-8bit"  smaller and faster
+#   "mlx-community/whisper-large-v3-turbo"           Whisper, 99 languages
+STT_MODEL = "mlx-community/cohere-transcribe-2.0-8bit"
+
 # Output format for transcriptions
 # Options: "txt", "vtt", "srt", "json", "tsv"
 OUTPUT_FORMAT = "txt"

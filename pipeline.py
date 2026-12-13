@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-Main pipeline for downloading media with yt-dlp and transcribing it with
-mlx-whisper. Apple Silicon only: every model in this project runs on MLX.
+Main pipeline for downloading media with yt-dlp and transcribing it with an
+MLX speech-to-text model (stt.py). Apple Silicon only: every model in this
+project runs on MLX.
 
 URLs and settings come from config.py but can be overridden on the command
 line, e.g.:
@@ -40,13 +41,22 @@ def require_apple_silicon() -> None:
         sys.exit(1)
 
 
-def transcribe_with_mlx(input_dir: str, output_format: str, language: str = None, force: bool = False) -> tuple:
-    """Transcribe using mlx-whisper (Apple Silicon). Returns (output_files, failed)."""
-    import mlx_whisper_cli
+def configured_stt_model() -> str:
+    """STT_MODEL from config.py, or the stt.py default when it is not set."""
+    import stt
 
-    return mlx_whisper_cli.transcribe_directory(
+    return getattr(config, "STT_MODEL", None) or stt.DEFAULT_MODEL
+
+
+def transcribe_with_mlx(input_dir: str, output_format: str, language: str = None,
+                        force: bool = False, model: str = None) -> tuple:
+    """Transcribe a directory with an MLX model. Returns (output_files, failed)."""
+    import stt
+
+    return stt.transcribe_directory(
         input_dir=input_dir,
         output_format=output_format,
+        model=model or configured_stt_model(),
         language=language,
         force=force
     )
@@ -101,6 +111,7 @@ def run_pipeline(
     cookies_from_browser: str = None,
     redownload: list = None,
     use_registry: bool = True,
+    model: str = None,
 ) -> int:
     """
     Run the full pipeline: download -> transcribe -> cleanup.
@@ -119,6 +130,7 @@ def run_pipeline(
         cookies_from_browser: Browser to pull YouTube cookies from (e.g. 'brave')
         redownload: Video IDs to drop from the registry so they are fetched again
         use_registry: Consult the project-wide registry to skip finished videos
+        model: MLX speech-to-text model (defaults to STT_MODEL in config.py)
 
     Returns:
         Number of failures: failed transcriptions, plus one if the download
@@ -131,13 +143,14 @@ def run_pipeline(
     audio_only = audio_only if audio_only is not None else config.AUDIO_ONLY
     if cookies_from_browser is None:
         cookies_from_browser = getattr(config, "COOKIES_FROM_BROWSER", None)
+    model = model or configured_stt_model()
 
     print("=" * 60)
     print("Media Download & Transcription Pipeline")
     print("=" * 60)
 
     require_apple_silicon()
-    print("Transcription engine: mlx-whisper")
+    print(f"Transcription model: {model}")
     print(f"Output format: {output_format}")
     print(f"Language: {language if language else 'auto-detect'}")
     print(f"Download directory: {os.path.abspath(download_dir)}")
@@ -187,7 +200,7 @@ def run_pipeline(
               + (" Some downloads FAILED." if download_errors else ""))
         return int(download_errors)
 
-    output_files, failed = transcribe_with_mlx(download_dir, output_format, language, force)
+    output_files, failed = transcribe_with_mlx(download_dir, output_format, language, force, model)
 
     # Phase 3: Cleanup
     if config.DELETE_AFTER_TRANSCRIPTION and output_files:
@@ -246,6 +259,11 @@ def main():
     parser.add_argument(
         "-l", "--language",
         help="Transcription language (e.g. 'en', 'ja'). Defaults to LANGUAGE in config.py"
+    )
+
+    parser.add_argument(
+        "-m", "--model",
+        help="MLX speech-to-text model. Defaults to STT_MODEL in config.py"
     )
 
     media_group = parser.add_mutually_exclusive_group()
@@ -324,6 +342,7 @@ def main():
         cookies_from_browser=args.cookies_from_browser,
         redownload=args.redownload,
         use_registry=not args.no_registry,
+        model=args.model,
     )
 
     if failed:
