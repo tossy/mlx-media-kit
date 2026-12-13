@@ -1,0 +1,40 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.python-version
+
+# local configuration (copy config.example.py to config.py)
+config.py
+
+# app specific files
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.avi
+*.m4a
+*.mp3
+*.wav
+*.flac
+*.ogg
+*.aac
+*.wma
+*.qta
+downloads/
+*.txt
+*.vtt
+*.srt
+*.tsv
+.DS_Store
+*.code-workspace
+.download-archive.txt
+
+# project-wide video registry (rebuildable from filenames)
+.registry.json

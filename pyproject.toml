@@ -1,0 +1,20 @@
+[project]
+name = "mlx-media-kit"
+version = "0.1.0"
+description = "MLX-based media toolkit for Apple Silicon: yt-dlp download, speech-to-text, and (planned) text-to-speech and vision-language models"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mlx-whisper>=0.4.2",
+    # 2025.11.12+ is needed for the "remote_components" option used in downloader.py.
+    "yt-dlp[default]>=2026.12.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
